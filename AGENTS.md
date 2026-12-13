@@ -78,3 +78,85 @@ npm run zip        # 打包扩展
 - **`.btn-brand` 按钮**（styles.css 定义）：背景 `rgba(11, 166, 101)`，白字，hover `#0a9457`，active `#09804b`。用于需要强调品牌色的操作按钮（如新功能提醒的"知道了"）。
 - **深色模式不改变品牌绿**，主题色在明暗模式下保持一致。
 - 需要强调色时优先使用品牌绿，避免混入无关色相。
+
+## Git 提交与发版流程
+
+适用于本项目（`master` → `origin`，SSH：`git@github.com:tangxiaoqi-tangxiao/PintreeNewTab.git`）。发布由 tag 触发 CI，因此顺序不能乱。
+
+### 1. 提交信息格式
+
+```
+type(scope)：中文描述
+```
+
+- `type`：`feat` / `fix` / `docs` / `build` 等，与历史提交保持一致。
+- `scope`：模块名，如 `contextMenu`、`drag`、`search`、`settings`、`favicon`；跨模块可用顿号连接（`feat(contextMenu、drag、search、settings)：…`）。
+- 冒号使用全角「：」，描述用中文、简洁、不带句号。
+- 一次提交只做一类改动；不要用 `git add .`，只添加本次涉及的文件。
+
+### 2. 版本号规则
+
+- 版本号来源：`scripts/get-version.mjs`，优先级 `APP_VERSION` 环境变量 > 最新 git tag > `package.json` > `0.0.0`。
+- **以 git tag 为准**，`package.json` 的 `1.0.0` 只是占位，不需要改。
+- 小修/优化：patch +1（`1.2.13` → `1.2.14`）；较大功能可 minor +1（`1.3.0`）。动手前与用户确认目标版本。
+
+### 3. 完整流程（从改代码到发布）
+
+```powershell
+# ① 改完代码先做类型检查
+npm run compile                      # tsc --noEmit，必须无报错
+
+# ② 提交功能改动（只 add 涉及文件）
+git add src/entrypoints/page/js/contextMenu.js src/entrypoints/page/index.html
+git commit -m "feat(contextMenu)：删除确认弹窗显示书签或文件夹标题"
+
+# ③ 更新 release.md：只保留当前版本一个分节
+#    ## v1.2.14 简短标题
+#    1. 条目一
+#    2. 条目二
+
+# ④ 生成 changelog.data.js
+#    未打 tag 时最新 tag 还是旧版本，必须用 APP_VERSION 覆盖，否则脚本会因版本不一致 exit 1
+$env:APP_VERSION='v1.2.14'; node scripts/sync-changelog.mjs
+
+# ⑤ 提交更新说明
+git add release.md src/entrypoints/page/js/changelog.data.js
+git commit -m "docs(release)：release"
+
+# ⑥ 打注记标签（历史标签为空消息，指向更新说明提交）
+"" | git tag -a v1.2.14 -F -
+
+# ⑦ 推送分支和标签
+git push origin master
+git push origin v1.2.14
+
+# ⑧ 本地验证打包（可选，但建议）
+npm run zip                          # 产物 .output/wxt-starter-<版本>-chrome.zip
+```
+
+### 4. 推送 tag 之后会发生什么
+
+`.github/workflows/build.yml` 监听 `v*.*.*` 标签推送，自动执行 `npm install` → `npm run zip` → 用 `softprops/action-gh-release` 创建 GitHub Release，附件为 `.output/*.zip`，Release 正文取**该 tag 提交里的 `release.md`**。
+
+因此：**必须先提交更新说明，再打 tag**，否则发布的 Release 正文还是旧版本内容。
+
+### 5. 常见坑
+
+- `npm run build` / `npm run zip` 会触发 `prebuild` / `prezip` 自动跑 `sync-changelog`；若 `release.md` 首个分节版本 ≠ 当前版本（最新 tag），脚本报错退出，用 `APP_VERSION=vX.Y.Z` 临时覆盖。
+- `release.md` 出现多个版本分节时只取第一个并告警，因此每次发版要清掉旧分节。
+- PowerShell 中 `git push` 的正常输出走 stderr，会显示成 `RemoteException`，**不代表失败**；看 `old..new master -> master` 或 `git status -sb` 确认。
+- PowerShell 会把 `-m ""` 吞掉，报 `switch 'm' requires a value`；打空消息标签用 `-F -` 传空 stdin。
+- 行尾 `LF will be replaced by CRLF` 警告可忽略（仓库换行策略所致）。
+- 不要提交 `.output/`、`node_modules/`、`.wxt/`。
+- 标签建议带 `v` 前缀并保持三位语义化版本，CI 只匹配 `v[0-9]+.[0-9]+.[0-9]+`。
+
+### 6. 本次实际操作记录（可作为范例）
+
+| 步骤 | 提交 / 标签 |
+| --- | --- |
+| 功能改动 | `fdcd01d feat(contextMenu)：删除确认弹窗显示书签或文件夹标题` |
+| 更新说明 | `6e11ed0 docs(release)：release`（含 `release.md`、`changelog.data.js`） |
+| 标签 | `v1.2.14`（注记标签，空消息，指向 `6e11ed0`） |
+| 推送 | `master` 与 `v1.2.14` 均已推送 |
+| 产物 | `.output/wxt-starter-1.2.14-chrome.zip`，manifest 版本 `1.2.14` |
+
