@@ -85,7 +85,7 @@ export function ContextMenu(e, link) {
                         }
                     }
                 });
-            });
+            }, title || url);
         }
         document.getElementById("copy").onclick = () => {
             copyToClipboard(url);
@@ -284,7 +284,7 @@ function FolderMenu(e, folder) {
                     expandedIds.forEach(id => ExpandSidebarFolder(id));
                     updateSidebarActiveState(BreadcrumbsList);
                 });
-            });
+            }, folder.title);
         };
     }
 
@@ -483,14 +483,23 @@ export async function copyToClipboard(text) {
 }
 
 // 打开删除二次确认弹窗
-function OpenDeleteConfirm(messageKey, onConfirm) {
+function OpenDeleteConfirm(messageKey, onConfirm, targetName = "") {
     const modal = document.getElementById('deleteConfirm_modal');
     const message = document.getElementById('deleteConfirmMessage');
     const confirmBtn = document.getElementById('deleteConfirmBtn');
+    const targetBox = document.getElementById('deleteConfirmTargetBox');
+    const target = document.getElementById('deleteConfirmTarget');
     if (!modal || !message || !confirmBtn) {
         return;
     }
     closeMenu();
+    // 显示被删除对象的标题，过长时由 truncate 省略，悬停可查看完整内容
+    if (targetBox && target) {
+        const name = (targetName || "").trim();
+        target.textContent = name;
+        target.title = name;
+        targetBox.classList.toggle("hidden", name === "");
+    }
     message.textContent = browser.i18n.getMessage(messageKey);
     confirmBtn.onclick = () => {
         modal.close();
